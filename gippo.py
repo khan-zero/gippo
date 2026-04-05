@@ -2,6 +2,7 @@
 import os
 import sys
 import subprocess
+import shutil
 from pathlib import Path
 
 # Configuration
@@ -29,16 +30,45 @@ def get_token() -> str:
         sys.exit(1)
     return TOKEN_FILE.read_text().strip()
 
+def check_and_install_dependency(cmd: str, package_name: str):
+    """Check if a dependency is installed and offer to install it."""
+    if shutil.which(cmd):
+        return True
+    
+    print(f"\nWarning: '{cmd}' is not found but is required for this action.")
+    print(f"I can try to install '{package_name}' for you, or you can do it manually.")
+    
+    choice = input(f"Would you like me to install '{package_name}' using sudo? [y/N]: ").lower()
+    
+    if choice == 'y':
+        print(f"Attempting to install {package_name}...")
+        try:
+            # We assume a Debian-based system (apt) for now as requested.
+            # In a more advanced version, we could detect the package manager.
+            subprocess.run(["sudo", "apt", "update"], check=True)
+            subprocess.run(["sudo", "apt", "install", "-y", package_name], check=True)
+            print(f"Successfully installed {package_name}!")
+            return True
+        except subprocess.CalledProcessError:
+            print(f"Failed to install {package_name}. Please install it manually.")
+            sys.exit(1)
+        except Exception as e:
+            print(f"An unexpected error occurred: {e}")
+            sys.exit(1)
+    else:
+        print(f"Please install '{package_name}' manually and try again.")
+        sys.exit(1)
+
 def copy_to_clipboard():
     """Copy the stored GitHub token to the Wayland clipboard."""
+    # Ensure wl-copy is available
+    check_and_install_dependency("wl-copy", "wl-clipboard")
+    
     token = get_token()
     try:
         # Using wl-copy for Wayland
         subprocess.run(["wl-copy"], input=token.encode(), check=True)
         print("Token copied to clipboard!")
-    except FileNotFoundError:
-        print("Error: 'wl-copy' not found. Please install 'wl-clipboard'.")
-        sys.exit(1)
     except subprocess.CalledProcessError as e:
         print(f"Error copying to clipboard: {e}")
         sys.exit(1)
@@ -100,8 +130,10 @@ Usage:
   {cmd_name} rename <name>  Rename this command for security/personalization.
   {cmd_name}                Show this help message.
 
-Installation Requirement:
-  - wl-clipboard (for Wayland clipboard support)
+Features:
+  - Securely stores GitHub tokens with 600 permissions.
+  - Automatically handles missing dependencies.
+  - Wayland-ready clipboard support.
 """
     print(help_text.strip())
 
